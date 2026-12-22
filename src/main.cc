@@ -8,6 +8,7 @@
 #include "shared/icons.h"
 #include "shared/protocol.h"
 #include "xkit/application.h"
+#include "xkit/translator.h"
 #include "xkit/file_dialog.h"
 #include "xkit/sign_in.h"
 #include "xkit/widget.h"
@@ -39,6 +40,10 @@ void call(const char* service, auto op, const T& payload, std::function<void(con
 template <typename T> T as(const XBusMessage& m) { T t{}; std::memcpy(&t, m.payload_, std::min(sizeof(t), sizeof(m.payload_))); return t; }
 template <size_t N> void put(char (&to)[N], const std::string& s) { std::memset(to, 0, N); std::memcpy(to, s.data(), std::min(s.size(), N - 1)); }
 template <size_t N> std::string str(const char (&s)[N]) { return std::string(s, ::strnlen(s, N)); }
+// "Step 3 of 7", in the desktop's language.
+std::string stepShown(welcome::Page p) {
+    return fbx::xkit::trf("Step {0} of {1}", {std::to_string(welcome::indexOf(p) + 1), std::to_string(welcome::kCount)});
+}
 bool is(const XBusMessage& m, const char* service, auto op) {
     return std::strcmp(m.service_name_, (std::string("com.freebsdx.") + service).c_str()) == 0 && m.opcode_ == static_cast<uint32_t>(op);
 }
@@ -83,7 +88,7 @@ std::shared_ptr<FlexColumn> column(Widgets w, float gap = 8) {
 }
 W push() { return std::make_shared<Spacer>(1, 1, true); }
 std::shared_ptr<ButtonWidget> button(const std::string& label, std::function<void()> on, bool main = false) {
-    auto b = std::make_shared<ButtonWidget>(label, std::move(on));
+    auto b = std::make_shared<ButtonWidget>(fbx::xkit::tr(label), std::move(on));
     b->setPadding(10);
     if (main) {
         b->setBackgroundColor(ThemeManager::getInstance().getCurrentTheme().accent);
@@ -94,8 +99,8 @@ std::shared_ptr<ButtonWidget> button(const std::string& label, std::function<voi
 }
 // A row in a card: what it is, a line saying more, and its control at the right.
 W setting(const std::string& title, const std::string& more, W control) {
-    auto words = column({text(title, 15.0f)}, 2);
-    if (!more.empty()) words->addChild(text(more, 12.0f, true));
+    auto words = column({text(fbx::xkit::tr(title), 15.0f)}, 2);   // (in the desktop's language)
+    if (!more.empty()) words->addChild(text(fbx::xkit::tr(more), 12.0f, true));
     words->setFlexGrow(1.0f);
     auto r = row({words, std::move(control)}, 16);
     r->setPadding(14);
@@ -105,7 +110,7 @@ W setting(const std::string& title, const std::string& more, W control) {
 }
 std::shared_ptr<SwitchWidget> toggle(bool on, const std::string& label, std::function<void(bool)> changed) {
     auto s = std::make_shared<SwitchWidget>(on, std::move(changed));
-    s->setAccessibilityLabel(label);
+    s->setAccessibilityLabel(fbx::xkit::tr(label));
     return s;
 }
 
@@ -173,7 +178,7 @@ public:
 
     void start(XBusClient& bus, bool again) {
         g_bus = &bus;
-        XApplication::setTitle("Welcome");
+        XApplication::setTitle(fbx::xkit::tr("Welcome"));
         // Seen: whatever happens next (closed, finished, skipped) it doesn't open by itself again.
         if (!again) setConfig(welcome::kDoneKey, "1");
         bus.OnBroadcast([this](const XBusMessage& m) { heard(m); });
@@ -234,14 +239,14 @@ private:
     void go(welcome::Page p) {
         page_ = p;
         show();
-        XApplication::announce(std::string(welcome::titleOf(p)) + ", " + welcome::stepOf(p));
+        XApplication::announce(fbx::xkit::tr(welcome::titleOf(p)) + ", " + stepShown(p));
     }
 
     void show() {
         if (!body_) return;
-        step_->setText(welcome::stepOf(page_));
+        step_->setText(stepShown(page_));
         step_->setColor(dim());
-        title_->setText(welcome::titleOf(page_));
+        title_->setText(fbx::xkit::tr(welcome::titleOf(page_)));
         body_->clearChildren();
         switch (page_) {
         case welcome::Page::Hello:   hello(); break;
@@ -255,8 +260,8 @@ private:
         back_->setVisibility(!welcome::first(page_));
         skip_->setVisibility(!welcome::last(page_));
         skip_all_->setVisibility(!welcome::last(page_));
-        next_->setText(welcome::last(page_) ? "Get going" : "Next");
-        next_->setAccessibilityLabel(welcome::last(page_) ? "Get going" : "Next");
+        next_->setText(fbx::xkit::tr(welcome::last(page_) ? "Get going" : "Next"));
+        next_->setAccessibilityLabel(fbx::xkit::tr(welcome::last(page_) ? "Get going" : "Next"));
         next_->setOnPressed(welcome::last(page_) ? std::function<void()>([this] { finish(); })
                                                  : std::function<void()>([this] { leave(); go(welcome::next(page_)); }));
         next_->setBackgroundColor(ThemeManager::getInstance().getCurrentTheme().accent);
@@ -307,8 +312,14 @@ private:
     // A sentence or two, in lines that fit the column (text here doesn't wrap by itself).
     void say(const std::string& s) {
         auto lines = column({}, 4);
-        for (const auto& line : wrap(s, 88)) lines->addChild(text(line, 15.0f, true));
+        for (const auto& line : wrap(fbx::xkit::tr(s), 88)) lines->addChild(text(line, 15.0f, true));
         add(lines);
+    }
+    // How wide, in Latin letters: a Hangul or other wide one is two.
+    static size_t cols(const std::string& s) {
+        size_t n = 0;
+        for (const unsigned char c : s) n += (c & 0xC0) == 0x80 ? 0 : c >= 0xE0 ? 2 : 1;
+        return n;
     }
     static std::vector<std::string> wrap(const std::string& s, size_t most) {
         std::vector<std::string> out;
@@ -318,7 +329,7 @@ private:
             size_t sp = s.find(' ', at);
             if (sp == std::string::npos) sp = s.size();
             const std::string word = s.substr(at, sp - at);
-            if (!line.empty() && line.size() + 1 + word.size() > most) { out.push_back(line); line.clear(); }
+            if (!line.empty() && cols(line) + 1 + cols(word) > most) { out.push_back(line); line.clear(); }
             line += (line.empty() ? "" : " ") + word;
             at = sp + 1;
         }
@@ -331,14 +342,14 @@ private:
         say("Let's get your desktop ready. It takes a minute, and every step can be skipped: "
             "all of it can be changed later in Settings.");
         name_ = std::make_shared<TextInputWidget>();
-        name_->setPlaceholder("Your full name");
-        name_->setAccessibilityLabel("Your full name");
+        name_->setPlaceholder(fbx::xkit::tr("Your full name"));
+        name_->setAccessibilityLabel(fbx::xkit::tr("Your full name"));
         name_->setText(str(me_.full_name_));
         name_->setFixedSize(300, 36);
         name_->setOnSubmit([this](const std::string&) { XApplication::post([this] { leave(); go(welcome::next(page_)); }); });
         add(setting("Your name", "Shown when you sign in, and on the lock screen", name_));
         std::vector<std::string> names;
-        for (const auto& l : welcome::kLayouts) names.emplace_back(l.name);
+        for (const auto& l : welcome::kLayouts) names.emplace_back(fbx::xkit::tr(l.name));
         layouts_ = std::make_shared<DropdownWidget>(names, layout_, [this](int i) {
             if (i < 0 || i >= static_cast<int>(std::size(welcome::kLayouts))) return;
             layout_ = i;
@@ -347,22 +358,22 @@ private:
             put(r.variant_, welcome::kLayouts[i].variant);
             call("Keymap", KeymapOpcode::SetLayout, r);
         });
-        layouts_->setAccessibilityLabel("Keyboard layout");
+        layouts_->setAccessibilityLabel(fbx::xkit::tr("Keyboard layout"));
         add(setting("Your keyboard", "The layout of the keys you type on", layouts_));
         XApplication::focusWidget(name_);
     }
 
     // ── 2: Wi-Fi ─────────────────────────────────────────────────────────────
     void network() {
-        net_says_ = text("Looking…", 15.0f, true);
+        net_says_ = text(fbx::xkit::tr("Looking…"), 15.0f, true);
         add(net_says_);
         networks_ = column({}, 6);
         add(networks_);
         password_ = std::make_shared<TextInputWidget>();
-        password_->setPlaceholder("Password");
+        password_->setPlaceholder(fbx::xkit::tr("Password"));
         password_->setPasswordMode(true);
         password_->setFixedSize(260, 36);
-        password_->setAccessibilityLabel("Wi-Fi password");
+        password_->setAccessibilityLabel(fbx::xkit::tr("Wi-Fi password"));
         password_->setOnSubmit([this](const std::string&) { XApplication::post([this] { connect(); }); });
         auto join = button("Connect", [this] { connect(); }, true);
         join_row_ = row({text("", 14.0f), push(), password_, join});
@@ -374,13 +385,13 @@ private:
     void status(const NetworkStatus& s) {
         if (page_ != welcome::Page::Network || !net_says_) return;
         if (!s.wifi_) {
-            net_says_->setText(s.is_connected_ ? "You're online, by cable. Nothing to do here."
-                                               : "This computer has no Wi-Fi. Plug in a network cable, or skip this step.");
+            net_says_->setText(fbx::xkit::tr(s.is_connected_ ? "You're online, by cable. Nothing to do here."
+                                               : "This computer has no Wi-Fi. Plug in a network cable, or skip this step."));
         } else if (s.is_connected_) {
-            net_says_->setText("Connected to " + str(s.current_ssid_) + ". You can pick another network below.");
+            net_says_->setText(fbx::xkit::trf("Connected to {0}. You can pick another network below.", {str(s.current_ssid_)}));
             scan(0);
         } else {
-            net_says_->setText("Choose a network to connect to.");
+            net_says_->setText(fbx::xkit::tr("Choose a network to connect to."));
             scan(0);
         }
         XApplication::requestFrame();
@@ -399,12 +410,12 @@ private:
                     const int bars = n.signal_strength_ > -55 ? 3 : n.signal_strength_ > -70 ? 2 : 1;
                     const std::string says = ssid + (n.is_secure_ ? "  " ICON_LOCK : "") + "   " + std::string(bars == 3 ? ICON_WIFI_3 : bars == 2 ? ICON_WIFI_2 : ICON_WIFI_1);
                     auto b = button(says, [this, ssid] { pick(ssid); });
-                    b->setAccessibilityLabel(ssid + (n.is_secure_ ? ", secured" : ", open") + ", signal " + std::to_string(bars) + " of 3");
+                    b->setAccessibilityLabel(fbx::xkit::trf(n.is_secure_ ? "{0}, secured, signal {1} of 3" : "{0}, open, signal {1} of 3", {ssid, std::to_string(bars)}));
                     networks_->addChild(b);
                 }
             }
             if (p.has_more_ && page < 40) scan(page + 1);
-            else if (found_.empty()) net_says_->setText("No networks were found. You can skip this step.");
+            else if (found_.empty()) net_says_->setText(fbx::xkit::tr("No networks were found. You can skip this step."));
             XApplication::requestFrame();
         });
     }
@@ -425,7 +436,7 @@ private:
         put(r.passphrase_, password_ ? password_->text() : "");
         call("Network", NetworkOpcode::Connect, r);
         if (password_) password_->setText("");
-        if (net_says_) net_says_->setText("Connecting to " + chosen_ssid_ + "…");
+        if (net_says_) net_says_->setText(fbx::xkit::trf("Connecting to {0}…", {chosen_ssid_}));
         XApplication::requestFrame();
     }
 
@@ -439,10 +450,10 @@ private:
     void look() {
         const bool dark = ThemeManager::getInstance().isDarkMode();
         const int accent = ThemeManager::getInstance().accentIndex();
-        auto light_b = button(std::string(dark ? "" : ICON_CHECK " ") + "Light", [this, accent] { theme(false, accent); });
-        auto dark_b = button(std::string(dark ? ICON_CHECK " " : "") + "Dark", [this, accent] { theme(true, accent); });
-        light_b->setAccessibilityLabel(std::string("Light") + (dark ? "" : ", chosen"));
-        dark_b->setAccessibilityLabel(std::string("Dark") + (dark ? ", chosen" : ""));
+        auto light_b = button(std::string(dark ? "" : ICON_CHECK " ") + fbx::xkit::tr("Light"), [this, accent] { theme(false, accent); });
+        auto dark_b = button(std::string(dark ? ICON_CHECK " " : "") + fbx::xkit::tr("Dark"), [this, accent] { theme(true, accent); });
+        light_b->setAccessibilityLabel(fbx::xkit::tr(dark ? "Light" : "Light, chosen"));
+        dark_b->setAccessibilityLabel(fbx::xkit::tr(dark ? "Dark, chosen" : "Dark"));
         add(setting("Light or dark", "The colours of windows, menus and the taskbar", row({light_b, dark_b}, 8)));
         Widgets swatches;
         const char* names[3] = {"Blue", "Purple", "Orange"};
@@ -454,14 +465,14 @@ private:
             auto b = std::make_shared<ButtonWidget>(dot, [this, dark, i] { theme(dark, i); });
             b->setPadding(i == accent ? 3 : 5);
             b->setBorderRadius(18);
-            b->setAccessibilityLabel(std::string(names[i]) + (i == accent ? ", chosen" : ""));
+            b->setAccessibilityLabel(i == accent ? fbx::xkit::trf("{0}, chosen", {fbx::xkit::tr(names[i])}) : fbx::xkit::tr(names[i]));
             swatches.push_back(b);
         }
         add(setting("Accent colour", "Buttons, switches and what's selected", row(swatches, 6)));
-        wallpaper_says_ = text(wallpaper_.empty() ? "The one there is now" : std::filesystem::path(wallpaper_).filename().string(), 12.0f, true);
+        wallpaper_says_ = text(wallpaper_.empty() ? fbx::xkit::tr("The one there is now") : std::filesystem::path(wallpaper_).filename().string(), 12.0f, true);
         auto choose = button("Choose a picture…", [this] {
             if (!g_bus) return;
-            XFileDialog::pickToOpen(*g_bus, "Choose Your Wallpaper", "", [this](XFileDialog::Picked p) {
+            XFileDialog::pickToOpen(*g_bus, fbx::xkit::tr("Choose Your Wallpaper"), "", [this](XFileDialog::Picked p) {
                 if (p.cancelled || !p.fd || p.path.empty() || p.path.front() != '/') return;
                 WallpaperSetRequest r{};
                 put(r.path_, p.path);
@@ -480,12 +491,12 @@ private:
         AccountPictureRequest r{};
         put(r.path_, path);
         picture_says_ = picture_says_ ? picture_says_ : text("", 13.0f, true);
-        picture_says_->setText(path.empty() ? "Taking your picture away…" : "Saving your picture…");
+        picture_says_->setText(fbx::xkit::tr(path.empty() ? "Taking your picture away…" : "Saving your picture…"));
         call("Accounts", AccountsOpcode::SetPicture, r, [this, path](const XBusMessage& m) {
             const int32_t res = as<AccountResult>(m).result_;
             if (res == 0) picked_face_ = path;
-            if (picture_says_) picture_says_->setText(res == 0 ? (path.empty() ? "No picture: your initial is shown." : "Saved.")
-                                                                : "That picture couldn't be used.");
+            if (picture_says_) picture_says_->setText(fbx::xkit::tr(res == 0 ? (path.empty() ? "No picture: your initial is shown." : "Saved.")
+                                                                : "That picture couldn't be used."));
             if (page_ == welcome::Page::Picture) show();
         });
         XApplication::requestFrame();
@@ -504,7 +515,7 @@ private:
             b->setBorderRadius(40);
             if (f.path == picked_face_) b->setBackgroundColor(ThemeManager::getInstance().getCurrentTheme().accent);
             else b->setBackgroundColor(Color{0, 0, 0, 0});
-            b->setAccessibilityLabel("Use the " + f.name + " picture" + (f.path == picked_face_ ? ", chosen" : ""));
+            b->setAccessibilityLabel(fbx::xkit::trf(f.path == picked_face_ ? "Use the {0} picture, chosen" : "Use the {0} picture", {fbx::xkit::tr(f.name)}));
             faces.push_back(b);
         }
         // (The one chosen, big; or their initial.)
@@ -518,14 +529,14 @@ private:
             }
         auto own = button("Choose one of yours…", [this] {
             if (!g_bus) return;
-            XFileDialog::pickToOpen(*g_bus, "Choose Your Picture", "", [this](XFileDialog::Picked p) {
+            XFileDialog::pickToOpen(*g_bus, fbx::xkit::tr("Choose Your Picture"), "", [this](XFileDialog::Picked p) {
                 if (!p.cancelled && p.fd && !p.path.empty() && p.path.front() == '/') setPicture(p.path);
             });
         });
         auto none = button("No picture", [this] { setPicture(""); });
         auto grid = std::make_shared<WrapRowWidget>(faces);
         grid->setCentred(false);
-        add(row({initial, column({text(name, 18.0f, false, 600), text("Or your initial, if you choose none", 12.0f, true)}, 2)}, 16));
+        add(row({initial, column({text(name, 18.0f, false, 600), text(fbx::xkit::tr("Or your initial, if you choose none"), 12.0f, true)}, 2)}, 16));
         add(grid);
         add(row({own, none}, 10));
         picture_says_ = text(picture_says_ ? picture_says_->text() : "", 13.0f, true);
@@ -551,7 +562,7 @@ private:
         add(setting("Camera", "Apps may ask to use the camera; each one asks you first.", camera));
         add(setting("Microphone", "Apps may ask to use the microphone; each one asks you first.", microphone));
         add(setting("Screen pictures by developer tools", "Off, and stays off unless you turn it on in Settings > System > Developer access.",
-                    text("Off", 14.0f, true)));
+                    text(fbx::xkit::tr("Off"), 14.0f, true)));
         call("LocationServices", LocationOpcode::GetState, 0u, [this, location](const XBusMessage& m) {
             location_ = as<LocationState>(m).enabled_ != 0;
             location->setValue(location_);
@@ -571,19 +582,19 @@ private:
     void taskbar() {
         add(setting("Weather and widgets", "The weather at the left of the taskbar; choose it, or press Super+W, for the widgets board",
                     toggle(weather_button_, "Weather and widgets on the taskbar", [this](bool on) { weather_button_ = on; taskbar_touched_ = true; })));
-        add(text("Pinned to the taskbar", 16.0f, false, 600));
+        add(text(fbx::xkit::tr("Pinned to the taskbar"), 16.0f, false, 600));
         Widgets pins;
         for (const auto& c : welcome::kPinnable) {
             const std::string id = c.id;
-            pins.push_back(setting(c.name, "", toggle(std::ranges::find(pins_, id) != pins_.end(), std::string("Pin ") + c.name,
+            pins.push_back(setting(c.name, "", toggle(std::ranges::find(pins_, id) != pins_.end(), fbx::xkit::trf("Pin {0}", {fbx::xkit::tr(c.name)}),
                                                         [this, id](bool on) { welcome::choose(pins_, id, on); taskbar_touched_ = true; })));
         }
         add(wrapped(pins));
-        add(text("In Quick Settings", 16.0f, false, 600));
+        add(text(fbx::xkit::tr("In Quick Settings"), 16.0f, false, 600));
         Widgets tiles;
         for (const auto& c : welcome::kTiles) {
             const std::string id = c.id;
-            tiles.push_back(setting(c.name, "", toggle(std::ranges::find(tiles_, id) != tiles_.end(), std::string("Show ") + c.name,
+            tiles.push_back(setting(c.name, "", toggle(std::ranges::find(tiles_, id) != tiles_.end(), fbx::xkit::trf("Show {0}", {fbx::xkit::tr(c.name)}),
                                                          [this, id](bool on) { welcome::choose(tiles_, id, on); taskbar_touched_ = true; })));
         }
         add(wrapped(tiles));
@@ -595,7 +606,7 @@ private:
         for (const auto& s : welcome::kShortcuts) {
             auto keys = text(s.keys, 14.0f, false, 600);
             keys->setFixedSize(130, 22);
-            auto r = row({keys, text(s.what, 14.0f)}, 14);
+            auto r = row({keys, text(fbx::xkit::tr(s.what), 14.0f)}, 14);
             r->setPadding(10);
             r->setBackgroundColor(card());
             r->setBorderRadius(6);
@@ -609,7 +620,7 @@ private:
             call("Network", NetworkOpcode::GetStatus, 0u, [this](const XBusMessage& r) {
                 const auto s = as<NetworkStatus>(r);
                 if (page_ == welcome::Page::Network && net_says_ && s.is_connected_) {
-                    net_says_->setText("Connected to " + str(s.current_ssid_) + ".");
+                    net_says_->setText(fbx::xkit::trf("Connected to {0}.", {str(s.current_ssid_)}));
                     if (join_row_) join_row_->setVisibility(false);
                     XApplication::requestFrame();
                 }
