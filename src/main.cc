@@ -94,7 +94,7 @@ std::shared_ptr<ButtonWidget> button(const std::string& label, std::function<voi
         b->setBackgroundColor(ThemeManager::getInstance().getCurrentTheme().accent);
         b->setColor(1, 1, 1, 1);
     }
-    b->setAccessibilityLabel(label);
+    b->setAccessibilityLabel(fbx::xkit::tr(label));
     return b;
 }
 // A row in a card: what it is, a line saying more, and its control at the right.
