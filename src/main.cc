@@ -65,8 +65,9 @@ void askConfig(const std::string& key, std::function<void(std::string)> then) {
 
 // ── Looks ────────────────────────────────────────────────────────────────────
 
-Color dim() { auto c = ThemeManager::getInstance().getCurrentTheme().text; c.a = 0.68f; return c; }
-Color card() { return ThemeManager::getInstance().getCurrentTheme().surface; }
+// By role: Welcome changes the theme as it goes, and these follow it.
+constexpr ThemeRole dim() { return ThemeRole::TextSecondary; }
+constexpr ThemeRole card() { return ThemeRole::Surface; }
 
 std::shared_ptr<TextWidget> text(const std::string& s, float size, bool faint = false, uint16_t weight = 400) {
     auto t = std::make_shared<TextWidget>(s, size);
@@ -91,21 +92,21 @@ std::shared_ptr<ButtonWidget> button(const std::string& label, std::function<voi
     auto b = std::make_shared<ButtonWidget>(fbx::xkit::tr(label), std::move(on));
     b->setPadding(10);
     if (main) {
-        b->setBackgroundColor(ThemeManager::getInstance().getCurrentTheme().accent);
-        b->setColor(1, 1, 1, 1);
+        b->setBackgroundColor(ThemeRole::AccentFill);
+        b->setColor(ThemeRole::OnAccent);
     }
     b->setAccessibilityLabel(fbx::xkit::tr(label));
     return b;
 }
 // A row in a card: what it is, a line saying more, and its control at the right.
 W setting(const std::string& title, const std::string& more, W control) {
-    auto words = column({text(fbx::xkit::tr(title), 15.0f)}, 2);   // (in the desktop's language)
-    if (!more.empty()) words->addChild(text(fbx::xkit::tr(more), 12.0f, true));
+    auto words = column({text(fbx::xkit::tr(title), textSize(TextRole::Subtitle))}, 2);   // (in the desktop's language)
+    if (!more.empty()) words->addChild(text(fbx::xkit::tr(more), textSize(TextRole::Body), true));
     words->setFlexGrow(1.0f);
     auto r = row({words, std::move(control)}, 16);
     r->setPadding(14);
     r->setBackgroundColor(card());
-    r->setBorderRadius(8);
+    r->setBorderRadius(radius::card);
     return r;
 }
 std::shared_ptr<SwitchWidget> toggle(bool on, const std::string& label, std::function<void(bool)> changed) {
@@ -153,7 +154,7 @@ public:
     explicit Welcome(std::vector<Face> faces) : faces_(std::move(faces)) {}
 
     W build() {
-        step_ = text("", 13.0f, true);
+        step_ = text("", textSize(TextRole::Body), true);
         title_ = text("", 30.0f, false, 600);
         skip_all_ = button("Skip setup", [this] { finish(); });
         auto top = row({step_, push(), skip_all_});
@@ -264,7 +265,8 @@ private:
         next_->setAccessibilityLabel(fbx::xkit::tr(welcome::last(page_) ? "Get going" : "Next"));
         next_->setOnPressed(welcome::last(page_) ? std::function<void()>([this] { finish(); })
                                                  : std::function<void()>([this] { leave(); go(welcome::next(page_)); }));
-        next_->setBackgroundColor(ThemeManager::getInstance().getCurrentTheme().accent);
+        next_->setBackgroundColor(ThemeRole::AccentFill);
+        next_->setColor(ThemeRole::OnAccent);
         XApplication::requestFrame();
     }
 
@@ -312,7 +314,7 @@ private:
     // A sentence or two, in lines that fit the column (text here doesn't wrap by itself).
     void say(const std::string& s) {
         auto lines = column({}, 4);
-        for (const auto& line : wrap(fbx::xkit::tr(s), 88)) lines->addChild(text(line, 15.0f, true));
+        for (const auto& line : wrap(fbx::xkit::tr(s), 88)) lines->addChild(text(line, textSize(TextRole::Subtitle), true));
         add(lines);
     }
     // How wide, in Latin letters: a Hangul or other wide one is two.
@@ -365,7 +367,7 @@ private:
 
     // ── 2: Wi-Fi ─────────────────────────────────────────────────────────────
     void network() {
-        net_says_ = text(fbx::xkit::tr("Looking…"), 15.0f, true);
+        net_says_ = text(fbx::xkit::tr("Looking…"), textSize(TextRole::Subtitle), true);
         add(net_says_);
         networks_ = column({}, 6);
         add(networks_);
@@ -376,7 +378,7 @@ private:
         password_->setAccessibilityLabel(fbx::xkit::tr("Wi-Fi password"));
         password_->setOnSubmit([this](const std::string&) { XApplication::post([this] { connect(); }); });
         auto join = button("Connect", [this] { connect(); }, true);
-        join_row_ = row({text("", 14.0f), push(), password_, join});
+        join_row_ = row({text("", textSize(TextRole::Subtitle)), push(), password_, join});
         join_row_->setVisibility(false);
         add(join_row_);
         found_.clear();
@@ -460,16 +462,16 @@ private:
         for (int i = 0; i < 3; ++i) {
             auto dot = std::make_shared<FlexRow>();
             dot->setFixedSize(28, 28);
-            dot->setBorderRadius(14);
+            dot->setBorderRadius(radius::pill(28));
             dot->setBackgroundColor(kAccentPresets[i]);
             auto b = std::make_shared<ButtonWidget>(dot, [this, dark, i] { theme(dark, i); });
             b->setPadding(i == accent ? 3 : 5);
-            b->setBorderRadius(18);
+            b->setBorderRadius(radius::pill(36));
             b->setAccessibilityLabel(i == accent ? fbx::xkit::trf("{0}, chosen", {fbx::xkit::tr(names[i])}) : fbx::xkit::tr(names[i]));
             swatches.push_back(b);
         }
         add(setting("Accent colour", "Buttons, switches and what's selected", row(swatches, 6)));
-        wallpaper_says_ = text(wallpaper_.empty() ? fbx::xkit::tr("The one there is now") : std::filesystem::path(wallpaper_).filename().string(), 12.0f, true);
+        wallpaper_says_ = text(wallpaper_.empty() ? fbx::xkit::tr("The one there is now") : std::filesystem::path(wallpaper_).filename().string(), textSize(TextRole::Body), true);
         auto choose = button("Choose a picture…", [this] {
             if (!g_bus) return;
             XFileDialog::pickToOpen(*g_bus, fbx::xkit::tr("Choose Your Wallpaper"), "", [this](XFileDialog::Picked p) {
@@ -490,7 +492,7 @@ private:
     void setPicture(const std::string& path) {
         AccountPictureRequest r{};
         put(r.path_, path);
-        picture_says_ = picture_says_ ? picture_says_ : text("", 13.0f, true);
+        picture_says_ = picture_says_ ? picture_says_ : text("", textSize(TextRole::Body), true);
         picture_says_->setText(fbx::xkit::tr(path.empty() ? "Taking your picture away…" : "Saving your picture…"));
         call("Accounts", AccountsOpcode::SetPicture, r, [this, path](const XBusMessage& m) {
             const int32_t res = as<AccountResult>(m).result_;
@@ -509,12 +511,12 @@ private:
             auto img = std::make_shared<ImageWidget>(f.px, f.w, f.h);
             img->setFitMode(ImageFitMode::Cover);
             img->setFixedSize(72, 72);
-            img->setBorderRadius(36);
+            img->setBorderRadius(radius::pill(72));
             auto b = std::make_shared<ButtonWidget>(img, [this, path = f.path] { setPicture(path); });
             b->setPadding(4);
-            b->setBorderRadius(40);
-            if (f.path == picked_face_) b->setBackgroundColor(ThemeManager::getInstance().getCurrentTheme().accent);
-            else b->setBackgroundColor(Color{0, 0, 0, 0});
+            b->setBorderRadius(radius::pill(80));
+            if (f.path == picked_face_) b->setBackgroundColor(ThemeRole::AccentFill);
+            else b->setBackgroundColor(kTransparent);
             b->setAccessibilityLabel(fbx::xkit::trf(f.path == picked_face_ ? "Use the {0} picture, chosen" : "Use the {0} picture", {fbx::xkit::tr(f.name)}));
             faces.push_back(b);
         }
@@ -524,7 +526,7 @@ private:
             if (f.path == picked_face_) {
                 auto big = std::make_shared<ImageWidget>(f.px, f.w, f.h);
                 big->setFixedSize(72, 72);
-                big->setBorderRadius(36);
+                big->setBorderRadius(radius::pill(72));
                 initial = big;
             }
         auto own = button("Choose one of yours…", [this] {
@@ -536,10 +538,10 @@ private:
         auto none = button("No picture", [this] { setPicture(""); });
         auto grid = std::make_shared<WrapRowWidget>(faces);
         grid->setCentred(false);
-        add(row({initial, column({text(name, 18.0f, false, 600), text(fbx::xkit::tr("Or your initial, if you choose none"), 12.0f, true)}, 2)}, 16));
+        add(row({initial, column({text(name, textSize(TextRole::Title), false, 600), text(fbx::xkit::tr("Or your initial, if you choose none"), textSize(TextRole::Body), true)}, 2)}, 16));
         add(grid);
         add(row({own, none}, 10));
-        picture_says_ = text(picture_says_ ? picture_says_->text() : "", 13.0f, true);
+        picture_says_ = text(picture_says_ ? picture_says_->text() : "", textSize(TextRole::Body), true);
         add(picture_says_);
     }
 
@@ -562,7 +564,7 @@ private:
         add(setting("Camera", "Apps may ask to use the camera; each one asks you first.", camera));
         add(setting("Microphone", "Apps may ask to use the microphone; each one asks you first.", microphone));
         add(setting("Screen pictures by developer tools", "Off, and stays off unless you turn it on in Settings > System > Developer access.",
-                    text(fbx::xkit::tr("Off"), 14.0f, true)));
+                    text(fbx::xkit::tr("Off"), textSize(TextRole::Subtitle), true)));
         call("LocationServices", LocationOpcode::GetState, 0u, [this, location](const XBusMessage& m) {
             location_ = as<LocationState>(m).enabled_ != 0;
             location->setValue(location_);
@@ -582,7 +584,7 @@ private:
     void taskbar() {
         add(setting("Weather and widgets", "The weather at the left of the taskbar; choose it, or press Super+W, for the widgets board",
                     toggle(weather_button_, "Weather and widgets on the taskbar", [this](bool on) { weather_button_ = on; taskbar_touched_ = true; })));
-        add(text(fbx::xkit::tr("Pinned to the taskbar"), 16.0f, false, 600));
+        add(text(fbx::xkit::tr("Pinned to the taskbar"), textSize(TextRole::Subtitle), false, 600));
         Widgets pins;
         for (const auto& c : welcome::kPinnable) {
             const std::string id = c.id;
@@ -590,7 +592,7 @@ private:
                                                         [this, id](bool on) { welcome::choose(pins_, id, on); taskbar_touched_ = true; })));
         }
         add(wrapped(pins));
-        add(text(fbx::xkit::tr("In Quick Settings"), 16.0f, false, 600));
+        add(text(fbx::xkit::tr("In Quick Settings"), textSize(TextRole::Subtitle), false, 600));
         Widgets tiles;
         for (const auto& c : welcome::kTiles) {
             const std::string id = c.id;
@@ -604,12 +606,12 @@ private:
     void done() {
         say("Here are a few keys worth knowing. Settings has everything else, and Super+/ shows every shortcut.");
         for (const auto& s : welcome::kShortcuts) {
-            auto keys = text(s.keys, 14.0f, false, 600);
+            auto keys = text(s.keys, textSize(TextRole::Subtitle), false, 600);
             keys->setFixedSize(130, 22);
-            auto r = row({keys, text(fbx::xkit::tr(s.what), 14.0f)}, 14);
+            auto r = row({keys, text(fbx::xkit::tr(s.what), textSize(TextRole::Subtitle))}, 14);
             r->setPadding(10);
             r->setBackgroundColor(card());
-            r->setBorderRadius(6);
+            r->setBorderRadius(radius::control);
             r->setAccessibilityLabel(std::string(s.keys) + ": " + s.what);
             add(r);
         }
