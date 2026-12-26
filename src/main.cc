@@ -155,7 +155,7 @@ public:
 
     W build() {
         step_ = text("", textSize(TextRole::Body), true);
-        title_ = text("", 30.0f, false, 600);
+        title_ = text("", textSize(TextRole::Display), false, 600);
         skip_all_ = button("Skip setup", [this] { finish(); });
         auto top = row({step_, push(), skip_all_});
         body_ = std::make_shared<FlexColumn>();
