@@ -410,7 +410,7 @@ private:
                 if (!ssid.empty() && !found_.contains(ssid)) {
                     found_[ssid] = n.is_secure_ != 0;
                     const int bars = n.signal_strength_ > -55 ? 3 : n.signal_strength_ > -70 ? 2 : 1;
-                    const std::string says = ssid + (n.is_secure_ ? "  " ICON_LOCK : "") + "   " + std::string(bars == 3 ? ICON_WIFI_3 : bars == 2 ? ICON_WIFI_2 : ICON_WIFI_1);
+                    const std::string says = ssid + (n.is_secure_ ? "  " ICON_LOCK : "") + "   " + fbx::shared::iconAt(ICON_WIFI, bars / 3.0);   // (one icon, its arcs lit up to the signal, as in the taskbar)
                     auto b = button(says, [this, ssid] { pick(ssid); });
                     b->setAccessibilityLabel(fbx::xkit::trf(n.is_secure_ ? "{0}, secured, signal {1} of 3" : "{0}, open, signal {1} of 3", {ssid, std::to_string(bars)}));
                     networks_->addChild(b);
