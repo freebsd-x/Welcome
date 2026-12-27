@@ -10,6 +10,7 @@
 #include "xkit/application.h"
 #include "xkit/translator.h"
 #include "xkit/file_dialog.h"
+#include "xkit/overlay.h"
 #include "xkit/sign_in.h"
 #include "xkit/widget.h"
 #include "xrender/image_decoder.h"
@@ -231,6 +232,7 @@ public:
 
     bool key(const InputMessage& e) {
         if (e.type_ != InputEventType::KeyPress || e.value_b_ == 0) return false;
+        if (OverlayManager::topmostInteractive(OverlayManager::instance().overlays()) >= 0) return false;   // (a list that's open: Esc closes that)
         if (e.value_a_ == 1) { finish(); return true; }                      // Esc: as Skip setup
         return false;
     }
