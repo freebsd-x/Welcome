@@ -391,6 +391,9 @@ private:
         if (!s.wifi_) {
             net_says_->setText(fbx::xkit::tr(s.is_connected_ ? "You're online, by cable. Nothing to do here."
                                                : "This computer has no Wi-Fi. Plug in a network cable, or skip this step."));
+        } else if (s.is_connected_ && !s.current_ssid_[0]) {
+            net_says_->setText(fbx::xkit::tr("You're online, by cable. Nothing to do here."));
+            scan(0);
         } else if (s.is_connected_) {
             net_says_->setText(fbx::xkit::trf("Connected to {0}. You can pick another network below.", {str(s.current_ssid_)}));
             scan(0);
@@ -623,7 +626,7 @@ private:
         if (is(m, "Network", NetworkOpcode::NetworkChanged)) {
             call("Network", NetworkOpcode::GetStatus, 0u, [this](const XBusMessage& r) {
                 const auto s = as<NetworkStatus>(r);
-                if (page_ == welcome::Page::Network && net_says_ && s.is_connected_) {
+                if (page_ == welcome::Page::Network && net_says_ && s.is_connected_ && s.current_ssid_[0]) {
                     net_says_->setText(fbx::xkit::trf("Connected to {0}.", {str(s.current_ssid_)}));
                     if (join_row_) join_row_->setVisibility(false);
                     XApplication::requestFrame();
